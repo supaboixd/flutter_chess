@@ -15,40 +15,29 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen> {
-late bishop.Game game;
-  late SquaresState state;
-  int player = Squares.white;
-  bool aiThinking = false;
-  bool flipBoard = false;
+
 
   @override
   void initState() {
-    _resetGame(false);
+     final gameProvider=context.read<GameProvider>();
+     gameProvider.resetGame(newGame: false);
     super.initState();
   }
 
-  void _resetGame([bool ss = true]) {
-    game = bishop.Game(variant: bishop.Variant.standard());
-    state = game.squaresState(player);
-    if (ss) setState(() {});
-  }
-
-  void _flipBoard() => setState(() => flipBoard = !flipBoard);
 
   void _onMove(Move move) async {
-    bool result = game.makeSquaresMove(move);
+    final gameProvider=context.read<GameProvider>();
+    bool result = gameProvider.makeSquaresMove(move);
     if (result) {
-      setState(() => state = game.squaresState(player));
+      gameProvider.setSquaresState();
     }
-    if (state.state == PlayState.theirTurn && !aiThinking) {
-      setState(() => aiThinking = true);
+    if (gameProvider.state.state == PlayState.theirTurn && !gameProvider.aiThinking) {
+      gameProvider.setAiThinking(true);
       await Future.delayed(
           Duration(milliseconds: Random().nextInt(4750) + 250));
-      game.makeRandomMove();
-      setState(() {
-        aiThinking = false;
-        state = game.squaresState(player);
-      });
+      gameProvider.makeRandomMove();
+      gameProvider.setAiThinking(false);
+       gameProvider.setSquaresState();
     }
   }
 
@@ -73,63 +62,73 @@ late bishop.Game game;
         actions: [
                       const SizedBox(height: 32),
             IconButton(
-              onPressed: _resetGame,
+              onPressed: (){
+               
+                gameProvider.resetGame(newGame: false);
+              },
               icon: const Icon(Icons.start, color: Colors.white,),
             ),
             IconButton(
-              onPressed: _flipBoard,
+              onPressed: (){
+                gameProvider.flipTheBoard();
+              },
               icon: const Icon(Icons.rotate_left,color: Colors.white,),
             ),
         ]),
-        body: Column(
-          //mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-        
-            //Opponent data
-            ListTile(
-              leading: CircleAvatar(
-                radius: 25,
-                backgroundImage: AssetImage(AssetsManager.stockfishIcon),
-              ),
-              title: const Text('Stockfish'),
-              subtitle:  const Text('Rating: 3000'),
-              trailing: Text(gameProvider.blacksTime.toString(), style: TextStyle(fontSize: 16),),
-            ),
-        
-        
-            Padding(
-              padding: const EdgeInsets.all(4.0),
-              child: BoardController(
-                state: flipBoard ? state.board.flipped() : state.board,
-                playState: state.state,
-                pieceSet: PieceSet.merida(),
-                theme: BoardTheme.brown,
-                moves: state.moves,
-                onMove: _onMove,
-                onPremove: _onMove,
-                markerTheme: MarkerTheme(
-                  empty: MarkerTheme.dot,
-                  piece: MarkerTheme.corners(),
+        body: Consumer<GameProvider>(
+          builder: (context, gameProvider, child){
+            return
+            Column(
+            //mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+          
+              //Opponent data
+              ListTile(
+                leading: CircleAvatar(
+                  radius: 25,
+                  backgroundImage: AssetImage(AssetsManager.stockfishIcon),
                 ),
-                promotionBehaviour: PromotionBehaviour.autoPremove,
+                title: const Text('Stockfish'),
+                subtitle:  const Text('Rating: 3000'),
+                trailing: Text(gameProvider.blacksTime.toString(), style: TextStyle(fontSize: 16),),
               ),
-            ),
-        
-            //User data
-            ListTile(
-              leading: CircleAvatar(
-                radius: 25,
-                backgroundImage: AssetImage(AssetsManager.userIcon),
+          
+          
+              Padding(
+                padding: const EdgeInsets.all(4.0),
+                child: BoardController(
+                  state: gameProvider.flipBoard ? gameProvider.state.board.flipped() : gameProvider.state.board,
+                  playState: gameProvider.state.state,
+                  pieceSet: PieceSet.merida(),
+                  theme: BoardTheme.brown,
+                  moves: gameProvider.state.moves,
+                  onMove: _onMove,
+                  onPremove: _onMove,
+                  markerTheme: MarkerTheme(
+                    empty: MarkerTheme.dot,
+                    piece: MarkerTheme.corners(),
+                  ),
+                  promotionBehaviour: PromotionBehaviour.autoPremove,
+                ),
               ),
-              title: const Text('User67'),
-              subtitle:  const Text('Rating: 1200'),
-              trailing: const Text('5:00'),
-            ),
-        
-        
-        
-        
-          ],
+          
+              //User data
+              ListTile(
+                leading: CircleAvatar(
+                  radius: 25,
+                  backgroundImage: AssetImage(AssetsManager.userIcon),
+                ),
+                title: const Text('User67'),
+                subtitle:  const Text('Rating: 1200'),
+                trailing: const Text('5:00'),
+              ),
+          
+          
+          
+          
+            ],
+          );
+          },
         ),
 
 

@@ -205,14 +205,50 @@ class _GameStartUpScreenState extends State<GameStartUpScreen> {
     gameProvider.setIsLoading(value: true);
 
     //2.save time and player color for both players
-    await gameProvider.setGameTime(newSavedWhitesTime: whiteTimeInMinutes.toString(), newSavedBlacksTime: blackTimeInMinutes.toString(),);
-
-    //3.navigate to game screen
+    await gameProvider.setGameTime(newSavedWhitesTime: whiteTimeInMinutes.toString(), newSavedBlacksTime: blackTimeInMinutes.toString(),
+    ) .whenComplete((){
+      if(gameProvider.vsComputer){
+        gameProvider.setIsLoading(value: false);
+            //3.navigate to game screen
     Navigator.pushNamed(context, Constants.gameScreen);
+      }
+      else{
+        // search for players
+      }
+    });
+
+
     }
     else{
       // not custom time/other methods
+      //check if its incremental time
+      //get the value after the plus sign
+      final String incrementalTime = widget.gameTime.split('+')[1];
+
+      // get the value before the plus sign
+      final String gameTime = widget.gameTime.split('+')[0];
+
+      //check if incremental is 0
+
+      if(incrementalTime!='0'){
+        //save the incremental value
+        gameProvider.setIncrementalValue(value: int.parse(incrementalTime));
+      }
       
+      gameProvider.setIsLoading(value: true);
+          await gameProvider.setGameTime(
+            newSavedWhitesTime: gameTime, 
+          newSavedBlacksTime: gameTime,
+    ).whenComplete((){
+      if(gameProvider.vsComputer){
+        gameProvider.setIsLoading(value: false);
+        Navigator.pushNamed(context, Constants.gameScreen);
+      }else{
+
+        //search for players
+      }
+    });
+
     }
   }
 }

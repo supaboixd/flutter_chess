@@ -1,13 +1,19 @@
-import 'package:bishop/bishop.dart';
+import 'package:bishop/bishop.dart' as bishop;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_chess/constants.dart';
+import 'package:square_bishop/square_bishop.dart';
 import 'package:squares/squares.dart';
 
 class GameProvider extends ChangeNotifier{
+  late bishop.Game _game=bishop.Game(variant: bishop.Variant.standard());
+  late SquaresState _state=SquaresState.initial(0);
+  bool _aiThinking = false;
+  bool _flipBoard = false;
   bool _vsComputer = false;
   bool _isLoading = false;
   int _gameLevel = 1; 
   int _player = Squares.white;
+  int _incrementalValue = 0;
   PlayerColor _playerColor = PlayerColor.white;
   GameDifficulty _gameDifficulty = GameDifficulty.easy;
 
@@ -18,6 +24,13 @@ class GameProvider extends ChangeNotifier{
    Duration _savedWhitesTime = Duration.zero;
    Duration _savedBlacksTime = Duration.zero;
 
+   bishop.Game get game=>_game;
+    SquaresState get state=>_state;
+    bool get aiThinking => _aiThinking;
+    bool get flipBoard => _flipBoard;
+
+
+  int get incrementalValue => _incrementalValue;
    int get gameLevel => _gameLevel;
    GameDifficulty get gameDifficulty =>_gameDifficulty;
 
@@ -34,6 +47,63 @@ class GameProvider extends ChangeNotifier{
 //get method
   bool get vsComputer => _vsComputer;
   bool get isLoading => _isLoading;
+
+  //reset game
+  void resetGame({required bool newGame}){
+    if(newGame){
+      //check if the player was white in the previous game
+      //change the player
+      if(_player==Squares.white){
+        _player=Squares.black;
+      }else{
+        _player=Squares.white; 
+      }
+      notifyListeners();
+    }
+    //reset game
+        _game = bishop.Game(variant: bishop.Variant.standard());
+    _state = game.squaresState(_player);
+  }
+
+
+  //make square move
+  bool makeSquaresMove(Move move) {
+    bool result = game.makeSquaresMove(move);
+    notifyListeners();
+    return result;
+  }
+
+  //set squares state
+
+  Future <void> setSquaresState()async{
+    _state = game.squaresState(player);
+    notifyListeners();
+  }
+
+
+  //make random move
+
+  void makeRandomMove(){
+    _game.makeRandomMove();
+    notifyListeners();
+  }
+
+  void flipTheBoard(){
+    _flipBoard=!_flipBoard;
+    notifyListeners();
+  }
+
+  void setAiThinking(bool value){
+    _aiThinking=value;
+    notifyListeners();
+  }
+
+
+  //set incremental value
+  void setIncrementalValue({required int value}){
+    _incrementalValue=value;
+    notifyListeners();
+  }
 
   //set vs computer
     void   setVsComputer ({required bool value}){
