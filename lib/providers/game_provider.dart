@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:bishop/bishop.dart' as bishop;
+import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_chess/constants.dart';
+import 'package:flutter_chess/helper/uci_commands.dart';
 import 'package:square_bishop/square_bishop.dart';
 import 'package:squares/squares.dart';
+import 'package:stockfish/stockfish.dart';
 
 class GameProvider extends ChangeNotifier{
   late bishop.Game _game=bishop.Game(variant: bishop.Variant.standard());
@@ -13,11 +16,15 @@ class GameProvider extends ChangeNotifier{
   bool _flipBoard = false;
   bool _vsComputer = false;
   bool _isLoading = false;
+  bool _playWhitesTimer=true;
+  bool _playBlacksTimer=true;
   int _gameLevel = 1; 
   int _player = Squares.white;
   int _incrementalValue = 0;
   Timer ? _whitesTimer;
   Timer ? _blacksTimer;
+  int _whitesScore = 0;
+  int _blacksScore = 0;
 
   PlayerColor _playerColor = PlayerColor.white;
   GameDifficulty _gameDifficulty = GameDifficulty.easy;
@@ -28,6 +35,12 @@ class GameProvider extends ChangeNotifier{
   // Saved time
    Duration _savedWhitesTime = Duration.zero;
    Duration _savedBlacksTime = Duration.zero;
+
+   bool get playWhitesTimer=>_playWhitesTimer;
+   bool get playBlacksTimer=>_playBlacksTimer;
+
+   int get whitesScore=>_whitesScore;
+   int get blacksScore=>_blacksScore;
 
    Timer? get whitesTimer=>_whitesTimer; 
    Timer? get blacksTimer=>_blacksTimer;
@@ -56,6 +69,28 @@ class GameProvider extends ChangeNotifier{
   bool get vsComputer => _vsComputer;
   bool get isLoading => _isLoading;
 
+  //set play whitestimer
+  Future<void>setPlayWhitesTimer({required bool value})async{
+    _playWhitesTimer=value;
+    notifyListeners();
+  }
+
+
+ //set play whitestimer
+  Future<void>setPlayBlacksTimer({required bool value})async{
+    _playBlacksTimer=value;
+    notifyListeners();
+  }
+
+
+
+//get position fen
+getPositionFen(){
+  return game.fen;
+}
+
+
+
   //reset game
   void resetGame({required bool newGame}){
     if(newGame){
@@ -80,6 +115,14 @@ class GameProvider extends ChangeNotifier{
     notifyListeners();
     return result;
   }
+
+  //make string move
+    bool makeStringMove(String bestMove) {
+    bool result = game.makeMoveString(bestMove);
+    notifyListeners();
+    return result;
+  }
+
 
   //set squares state
 
@@ -178,7 +221,9 @@ class GameProvider extends ChangeNotifier{
   }
 
   //start black timer
-  void startBlacksTimer({required BuildContext context, required Function onNewGame, }){
+  void startBlacksTimer({required BuildContext context,
+  Stockfish? stockfish,
+   required Function onNewGame, }){
     _blacksTimer = Timer.periodic(const Duration(seconds: 1),(_){
       _blacksTime=_blacksTime - const Duration(seconds: 1);
       notifyListeners();
@@ -189,13 +234,21 @@ class GameProvider extends ChangeNotifier{
 
 
         //game over dialog
-        print('Black has lost');
+        if (context.mounted){
+          gameOverDialog(context: context,
+          stockfish: stockfish,
+           timeOut: true,
+            whiteWon: true,
+             onNewGame: onNewGame,);
+        }
       }
     });
   }
 
-    //start black timer
-  void startWhitesTimer({required BuildContext context, required Function onNewGame, }){
+    //start white timer
+  void startWhitesTimer({required BuildContext context,
+  Stockfish? stockfish,
+   required Function onNewGame, }){
     _whitesTimer = Timer.periodic(const Duration(seconds: 1),(_){
       _whitesTime=_whitesTime - const Duration(seconds: 1);
       notifyListeners();
@@ -203,11 +256,122 @@ class GameProvider extends ChangeNotifier{
         //whites timeout
         _whitesTimer!.cancel();
         notifyListeners();
-
-
         //game over dialog
-        print('White has lost');
+        if (context.mounted){
+          gameOverDialog(context: context,
+          stockfish: stockfish,
+           timeOut: true,
+            whiteWon: false,
+             onNewGame: onNewGame,);
+        }
       }
     });
   }
+
+
+void gameOverListener({required BuildContext context,
+Stockfish? stockfish,
+ required Function onNewGame,}){
+  if(game.gameOver){
+    //pause both timers
+    pauseWhitesTimer();
+    pauseBlacksTimer();
+    if (context.mounted){
+          gameOverDialog(context: context,
+          stockfish: stockfish,
+           timeOut: false,
+            whiteWon: false,
+             onNewGame: onNewGame,);
+        }
+  }
+}
+
+
+
+  //game over dialog
+  void gameOverDialog({
+    required BuildContext context,
+    Stockfish? stockfish,
+     required bool timeOut,
+      required bool whiteWon,
+       required Function onNewGame})
+  {
+       //stop stockfish engine
+    if(stockfish!=null){
+      stockfish.stdin=UCIcommands.stop;
+    }
+
+
+    String resultsToShow='';
+    int whitesScoresToShow=0;
+    int blacksScoresToShow=0;
+
+    //check if its a timeout
+    if(timeOut){
+      //check who has won and increment the results accordingly
+    if(whiteWon){
+      resultsToShow= 'White won on time';
+      whitesScoresToShow=_whitesScore+1;
+
+    }else{
+      resultsToShow= 'Black won on time';
+      blacksScoresToShow=_blacksScore+1;
+    }
+
+    }else{
+      //if its not a timeout
+      resultsToShow=game.result!.readable;
+
+      if(game.drawn){
+        //game is a draw
+        //1/2-1/2
+        String whitesResults = game.result!.scoreString.split('-').first;
+        String blacksResults = game.result!.scoreString.split('-').last;
+        whitesScoresToShow=_whitesScore+=int.parse(whitesResults);
+        blacksScoresToShow=_blacksScore+=int.parse(blacksResults);
+      }else if(game.winner==0){
+        //meaning white is the winner
+        String whitesResults=game.result!.scoreString.split('-').first;
+        whitesScoresToShow=_whitesScore+=int.parse(whitesResults);
+
+      }else if(game.winner==1){
+        //meaning black is the winner
+        String blacksResults = game.result!.scoreString.split('-').last;
+        blacksScoresToShow=_blacksScore+=int.parse(blacksResults);
+      }else if(game.stalemate){
+        whitesScoresToShow=whitesScore;
+        blacksScoresToShow=blacksScore;
+
+      }
+
+    }
+
+    showDialog(context: context,
+    barrierDismissible: false,
+     builder: (context)=>AlertDialog(
+      title: Text('Game over\n $whitesScoresToShow - $blacksScoresToShow',
+      textAlign: TextAlign.center,),
+      content: Text(resultsToShow,textAlign: TextAlign.center,),
+      actions: [
+        TextButton(onPressed: (){
+          Navigator.pop(context);
+          //navigate to home screen
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+             Constants.homeScreen,
+             (Route)=>false);
+        }, 
+        child: const Text('cancel', style: TextStyle(color: Colors.red),),),
+
+      TextButton(onPressed: (){
+          Navigator.pop(context);
+          //reset the game
+        }, 
+        child: const Text('New Game',),),
+
+      ],
+     ),);
+
+  }
+
 }
