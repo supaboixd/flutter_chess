@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_chess/providers/game_provider.dart';
+import 'package:squares/squares.dart';
 
 Widget buildGameType({required String label, String? gameTime, IconData? icon,required Function()onTap}){
   return InkWell(
@@ -16,7 +18,28 @@ Widget buildGameType({required String label, String? gameTime, IconData? icon,re
   );
 }
 
+String getTimerToDisplay({required GameProvider gameProvider, required bool isUser,}){
 
+  String timer='';
+  //check if is user
+  if(isUser){
+    if(gameProvider.player==Squares.white){
+      timer=gameProvider.whitesTime.toString().substring(2, 7);
+    }else{
+      timer=gameProvider.blacksTime.toString().substring(2, 7);
+    }
+
+  }
+  else{
+    //other -AI/human
+    if(gameProvider.player==Squares.white){
+      timer=gameProvider.whitesTime.toString().substring(2, 7);
+    }else{
+      timer=gameProvider.blacksTime.toString().substring(2, 7);
+    }
+  }
+  return timer;
+}
 
 
 final List<String> gameTimes = [

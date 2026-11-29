@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:math';
 import 'package:bishop/bishop.dart' as bishop;
+import 'package:flutter_chess/helper/helper_methods.dart';
 import 'package:flutter_chess/providers/game_provider.dart';
 import 'package:flutter_chess/service/assets_manager.dart';
 import 'package:provider/provider.dart';
@@ -21,15 +22,56 @@ class _GameScreenState extends State<GameScreen> {
   void initState() {
      final gameProvider=context.read<GameProvider>();
      gameProvider.resetGame(newGame: false);
+
+     if(mounted){
+      letOtherPlayerPlayFirst();
+     }
     super.initState();
   }
 
+
+  void letOtherPlayerPlayFirst(){
+    //wait for widget to rebuild
+    WidgetsBinding.instance.addPostFrameCallback((_)async{
+      final gameProvider=context.read<GameProvider>();
+      if (gameProvider.state.state == PlayState.theirTurn && !gameProvider.aiThinking) {
+      gameProvider.setAiThinking(true);
+      await Future.delayed(
+          Duration(milliseconds: Random().nextInt(4750) + 250));
+      gameProvider.makeRandomMove();
+      gameProvider.setAiThinking(false);
+       gameProvider.setSquaresState().whenComplete((){
+        //pause timer for white
+        gameProvider.pauseWhitesTimer();
+
+        startTimer(isWhiteTimer: false, onNewGame: (){},);
+      });
+    }
+
+    });
+  }
 
   void _onMove(Move move) async {
     final gameProvider=context.read<GameProvider>();
     bool result = gameProvider.makeSquaresMove(move);
     if (result) {
-      gameProvider.setSquaresState();
+      gameProvider.setSquaresState().whenComplete((){
+
+        if(gameProvider.player==Squares.white){
+          //pause timer for white
+        gameProvider.pauseWhitesTimer();
+
+        startTimer(isWhiteTimer: false, onNewGame: (){},);
+
+        }else{
+          //pause timer for black
+        gameProvider.pauseBlacksTimer();
+
+        startTimer(isWhiteTimer: true, onNewGame: (){},);
+        }
+
+        
+      });
     }
     if (gameProvider.state.state == PlayState.theirTurn && !gameProvider.aiThinking) {
       gameProvider.setAiThinking(true);
@@ -37,10 +79,36 @@ class _GameScreenState extends State<GameScreen> {
           Duration(milliseconds: Random().nextInt(4750) + 250));
       gameProvider.makeRandomMove();
       gameProvider.setAiThinking(false);
-       gameProvider.setSquaresState();
+       gameProvider.setSquaresState().whenComplete((){
+
+         if(gameProvider.player==Squares.white){
+           //pause timer for white
+        gameProvider.pauseBlacksTimer();
+
+        startTimer(isWhiteTimer: true, onNewGame: (){},);
+
+         }else{
+           //pause timer for black
+        gameProvider.pauseWhitesTimer();
+
+        startTimer(isWhiteTimer: false, onNewGame: (){},);
+
+         }
+       
+      });
     }
   }
 
+void startTimer({required bool isWhiteTimer, required Function onNewGame,}){
+  final gameProvider=context.read<GameProvider>();
+  if(isWhiteTimer){
+    //start timer for white
+    gameProvider.startWhitesTimer(context: context, onNewGame: onNewGame,);
+  } else{
+    //start timer for black
+    gameProvider.startBlacksTimer(context: context, onNewGame: onNewGame,);
+  }
+}
 
   
   @override
@@ -77,6 +145,12 @@ class _GameScreenState extends State<GameScreen> {
         ]),
         body: Consumer<GameProvider>(
           builder: (context, gameProvider, child){
+              String whitesTimer =
+           getTimerToDisplay(gameProvider: gameProvider, isUser: true,);
+             String blacksTimer =
+           getTimerToDisplay(gameProvider: gameProvider, isUser: false);
+
+
             return
             Column(
             //mainAxisAlignment: MainAxisAlignment.center,
@@ -90,7 +164,7 @@ class _GameScreenState extends State<GameScreen> {
                 ),
                 title: const Text('Stockfish'),
                 subtitle:  const Text('Rating: 3000'),
-                trailing: Text(gameProvider.blacksTime.toString(), style: TextStyle(fontSize: 16),),
+                trailing: Text(blacksTimer, style:const TextStyle(fontSize: 16),),
               ),
           
           
@@ -120,7 +194,10 @@ class _GameScreenState extends State<GameScreen> {
                 ),
                 title: const Text('User67'),
                 subtitle:  const Text('Rating: 1200'),
-                trailing: const Text('5:00'),
+                trailing: Text(whitesTimer,
+                style: const TextStyle(fontSize: 16),
+                ),
+
               ),
           
           

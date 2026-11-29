@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bishop/bishop.dart' as bishop;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_chess/constants.dart';
@@ -14,6 +16,9 @@ class GameProvider extends ChangeNotifier{
   int _gameLevel = 1; 
   int _player = Squares.white;
   int _incrementalValue = 0;
+  Timer ? _whitesTimer;
+  Timer ? _blacksTimer;
+
   PlayerColor _playerColor = PlayerColor.white;
   GameDifficulty _gameDifficulty = GameDifficulty.easy;
 
@@ -23,6 +28,9 @@ class GameProvider extends ChangeNotifier{
   // Saved time
    Duration _savedWhitesTime = Duration.zero;
    Duration _savedBlacksTime = Duration.zero;
+
+   Timer? get whitesTimer=>_whitesTimer; 
+   Timer? get blacksTimer=>_blacksTimer;
 
    bishop.Game get game=>_game;
     SquaresState get state=>_state;
@@ -149,5 +157,57 @@ class GameProvider extends ChangeNotifier{
     _gameLevel = level;
     _gameDifficulty = level == 1 ? GameDifficulty.easy : level == 2 ? GameDifficulty.medium : GameDifficulty.hard;
     notifyListeners();
+  }
+
+  //pause whites timer
+  void pauseWhitesTimer(){
+    if(_whitesTimer!=null){
+      _whitesTime+= Duration(seconds: _incrementalValue);
+      _whitesTimer!.cancel();
+      notifyListeners();
+    }
+  }
+
+  //pause blacks timer
+  void pauseBlacksTimer(){
+    if(_blacksTimer!=null){
+      _blacksTime+= Duration(seconds: _incrementalValue);
+      _blacksTimer!.cancel();
+      notifyListeners();
+    }
+  }
+
+  //start black timer
+  void startBlacksTimer({required BuildContext context, required Function onNewGame, }){
+    _blacksTimer = Timer.periodic(const Duration(seconds: 1),(_){
+      _blacksTime=_blacksTime - const Duration(seconds: 1);
+      notifyListeners();
+      if(_blacksTime<=Duration.zero){
+        //blacks timeout
+        _blacksTimer!.cancel();
+        notifyListeners();
+
+
+        //game over dialog
+        print('Black has lost');
+      }
+    });
+  }
+
+    //start black timer
+  void startWhitesTimer({required BuildContext context, required Function onNewGame, }){
+    _whitesTimer = Timer.periodic(const Duration(seconds: 1),(_){
+      _whitesTime=_whitesTime - const Duration(seconds: 1);
+      notifyListeners();
+      if(_whitesTime<=Duration.zero){
+        //whites timeout
+        _whitesTimer!.cancel();
+        notifyListeners();
+
+
+        //game over dialog
+        print('White has lost');
+      }
+    });
   }
 }
