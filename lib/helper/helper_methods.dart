@@ -9,7 +9,7 @@ Widget buildGameType({required String label, String? gameTime, IconData? icon,re
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                   icon != null ? Icon(icon) : gameTime !='60+0' ? const SizedBox.shrink(): Text(gameTime!),
+                   icon != null ? Icon(icon) : gameTime  ! == '60+0' ? const SizedBox.shrink(): Text(gameTime!),
                     const SizedBox(height: 10,),
                     Text(label, style: TextStyle(fontWeight: FontWeight.bold),)
                   ],
@@ -33,9 +33,9 @@ String getTimerToDisplay({required GameProvider gameProvider, required bool isUs
   else{
     //other -AI/human
     if(gameProvider.player==Squares.white){
-      timer=gameProvider.whitesTime.toString().substring(2, 7);
-    }else{
       timer=gameProvider.blacksTime.toString().substring(2, 7);
+    }else{
+      timer=gameProvider.whitesTime.toString().substring(2, 7);
     }
   }
   return timer;

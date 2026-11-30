@@ -69,12 +69,11 @@ class _GameScreenState extends State<GameScreen> {
             gameProvider.pauseBlacksTimer();
             startTimer(isWhiteTimer: true, onNewGame: (){});
             gameProvider.setPlayWhitesTimer(value: false);
-            
             }
 
           }else{
 
-            if(gameProvider.playWhitesTimer){
+            if(gameProvider.playBlacksTimer){
             //pause timer for white
             gameProvider.pauseWhitesTimer();
             startTimer(isWhiteTimer: false, onNewGame: (){});
