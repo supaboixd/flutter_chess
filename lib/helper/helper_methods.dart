@@ -59,3 +59,16 @@ final List<String> gameTimes = [
 
 ];
 
+var textFormDecoration=InputDecoration(
+             labelText: 'Enter your Password',
+              hintText: 'Enter your Password',
+
+              
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8),),
+            enabledBorder: OutlineInputBorder(
+              borderSide: const BorderSide(color: Colors.lightBlue, width:1),
+              borderRadius: BorderRadius.circular(8),),
+              focusedBorder: OutlineInputBorder( 
+                borderSide:  BorderSide(color: Colors.orangeAccent, width:1),
+              borderRadius: BorderRadius.circular(8),),
+              );

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_chess/authentication/login_screen.dart';
+import 'package:flutter_chess/authentication/sign_up_screen.dart';
 import 'package:flutter_chess/constants.dart';
 import 'package:flutter_chess/main_screens/about_screen.dart';
 import 'package:flutter_chess/main_screens/game_screen.dart';
@@ -35,6 +37,8 @@ class MyApp extends StatelessWidget {
        Constants.settingScreen:(context) => const SettingsScreen(),
        Constants.aboutScreen:(context) => const AboutScreen(),
        Constants.gameTimeScreen:(context) => const GameTimeScreen(),
+       Constants.loginScreen:(context)=>const LoginScreen(),
+       Constants.signUpScreen:(context)=>const SignUpScreen(),
       },
     );
   }

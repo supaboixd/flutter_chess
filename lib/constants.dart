@@ -6,6 +6,9 @@ class Constants {
   static const String aboutScreen = '/aboutScreen';
   static const String gameStartUpScreen = '/gameStartUpScreen';
   static const String gameTimeScreen = '/gameTimeScreen';
+  static const String loginScreen = '/loginScreen';
+  static const String signUpScreen = '/signUpScreen';
+  static const String userInformationScreen = '/userInformationScreen';
 
   static const String custom = 'Custom';
 }
