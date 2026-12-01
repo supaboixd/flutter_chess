@@ -10,18 +10,29 @@ import 'package:flutter_chess/main_screens/game_start_up_screen.dart';
 import 'package:flutter_chess/main_screens/game_time_screen.dart';
 import 'package:flutter_chess/main_screens/home_screen.dart';
 import 'package:flutter_chess/main_screens/settings_screen.dart';
+import 'package:flutter_chess/providers/authentication_provider.dart';
 import 'package:flutter_chess/providers/game_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-void main()async {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
-);
-  runApp(MultiProvider(providers: [
-    ChangeNotifierProvider(create: (_) => GameProvider())
-  ],
-    child:  const MyApp()), );
+  );
+  await Supabase.initialize(
+    url: 'https://pvzqjbaynlvjjfguzawv.supabase.co',
+    publishableKey: 'sb_publishable_eFJwT4AJMHmkppleRpYPJA_2FR7qWc5',
+  );
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => GameProvider(),),
+        ChangeNotifierProvider(create: (_) => AuthenticationProvider(),),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
@@ -37,14 +48,15 @@ class MyApp extends StatelessWidget {
         colorScheme: .fromSeed(seedColor: Colors.deepPurple),
       ),
       //home: const HomeScreen(),
-      initialRoute: Constants.homeScreen,
-      routes: {Constants.homeScreen:(context) => const HomeScreen(),
-       Constants.gameScreen:(context) => const GameScreen(),
-       Constants.settingScreen:(context) => const SettingsScreen(),
-       Constants.aboutScreen:(context) => const AboutScreen(),
-       Constants.gameTimeScreen:(context) => const GameTimeScreen(),
-       Constants.loginScreen:(context)=>const LoginScreen(),
-       Constants.signUpScreen:(context)=>const SignUpScreen(),
+      initialRoute: Constants.loginScreen,
+      routes: {
+        Constants.homeScreen: (context) => const HomeScreen(),
+        Constants.gameScreen: (context) => const GameScreen(),
+        Constants.settingScreen: (context) => const SettingsScreen(),
+        Constants.aboutScreen: (context) => const AboutScreen(),
+        Constants.gameTimeScreen: (context) => const GameTimeScreen(),
+        Constants.loginScreen: (context) => const LoginScreen(),
+        Constants.signUpScreen: (context) => const SignUpScreen(),
       },
     );
   }
