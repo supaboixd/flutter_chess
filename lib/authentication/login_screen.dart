@@ -81,7 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               SocialButton(label: 'Guest', assetImage: AssetsManager.userIcon, height: 55.0, width: 55.0, onTap: (){},),
               SocialButton(label: 'Google', assetImage: AssetsManager.googleIcon, height: 55.0, width: 55.0, onTap: (){},),
-              SocialButton(label: 'Facebook', assetImage: AssetsManager.googleIcon, height: 55.0, width: 55.0, onTap: (){},),
+              SocialButton(label: 'Facebook', assetImage: AssetsManager.facebookLogo, height: 55.0, width: 55.0, onTap: (){},),
             ],
           ),
           const SizedBox(
