@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_chess/constants.dart';
 import 'package:flutter_chess/helper/helper_methods.dart';
 import 'package:flutter_chess/models/user_model.dart';
 import 'package:flutter_chess/providers/authentication_provider.dart';
@@ -114,7 +113,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         // send email verification
 
         // user has been created - now we save the user to firestore
-        print('user crested: ${userCredential.user!.uid}');
+        print('user created: ${userCredential.user!.uid}');
 
         UserModel userModel = UserModel(
           uid: userCredential.user!.uid,

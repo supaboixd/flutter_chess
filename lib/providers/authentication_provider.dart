@@ -46,6 +46,8 @@ class AuthenticationProvider extends ChangeNotifier {
     return userCredential;
   }
 
+
+
   // sign in user with email and password
   Future<UserCredential?> signInUserWithEmailAndPassword({
     required String email,
@@ -61,17 +63,6 @@ class AuthenticationProvider extends ChangeNotifier {
     return userCredential;
   }
 
-  // check if user exist
-  Future<bool> checkUserExist() async {
-    DocumentSnapshot documentSnapshot =
-        await firebaseFirestore.collection(Constants.users).doc(uid).get();
-
-    if (documentSnapshot.exists) {
-      return true;
-    } else {
-      return false;
-    }
-  }
 
   // get user data from firestore
   Future getUserDataFromFireStore() async {
@@ -120,6 +111,18 @@ class AuthenticationProvider extends ChangeNotifier {
     notifyListeners();
     return _isSignedIn;
   }
+
+
+  //check if user exists
+  Future<bool>checkUserExist()async{
+    DocumentSnapshot documentSnapshot=await firebaseFirestore.collection(Constants.users).doc(uid).get();
+    if(documentSnapshot.exists){
+      return true;
+    }else{
+      return false;
+    }
+  }
+
 
   // save user data to firestore
   void saveUserDataToFireStore({
