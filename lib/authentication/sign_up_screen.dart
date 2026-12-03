@@ -107,6 +107,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
           await authProvider.createUserWithEmailAndPassword(
         email: email,
         password: password,
+        onFail: (error) {
+          showSnackBar(context: context, content: error);
+        },
       );
 
       if (userCredential != null) {
@@ -121,6 +124,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           email: email,
           image: '',
           createdAt: '',
+          playerRating: 1200,
         );
 
         authProvider.saveUserDataToFireStore(

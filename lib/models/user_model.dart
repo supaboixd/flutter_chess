@@ -6,9 +6,11 @@ class UserModel {
   String email;
   String image;
   String createdAt;
+  int playerRating;
 
   UserModel({
     required this.uid, required this.name, required this.image, required this.createdAt,required this.email,
+    required this.playerRating,
   });
 
   Map<String, dynamic>toMap(){
@@ -18,6 +20,7 @@ class UserModel {
       Constants.email:email,
       Constants.image:image,
       Constants.createdAt:createdAt,
+      Constants.playerRating:playerRating,
     };
   }
   factory UserModel.fromMap(Map<String,dynamic>data){
@@ -27,6 +30,7 @@ class UserModel {
        image:  data[Constants.image]??'', 
        createdAt: data[Constants.createdAt]??'', 
        email: data[Constants.email]??'', 
+       playerRating: data[Constants.playerRating] ?? 1200,
     );
   }
 }

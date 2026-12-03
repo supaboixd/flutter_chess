@@ -31,19 +31,36 @@ class AuthenticationProvider extends ChangeNotifier {
   final FirebaseFirestore firebaseFirestore = FirebaseFirestore.instance;
   final SupabaseClient supabase = Supabase.instance.client;
 
-  // create user with email and password
+ // create user with email and password
   Future<UserCredential?> createUserWithEmailAndPassword({
     required String email,
     required String password,
+    required Function(String) onFail,
   }) async {
     _isLoading = true;
     notifyListeners();
-    UserCredential userCredential = await firebaseAuth
-        .createUserWithEmailAndPassword(email: email, password: password);
-    _uid = userCredential.user!.uid;
-    notifyListeners();
+    try {
+      UserCredential userCredential = await firebaseAuth
+          .createUserWithEmailAndPassword(email: email, password: password);
+      _uid = userCredential.user!.uid;
+      notifyListeners();
 
-    return userCredential;
+      return userCredential;
+    } on FirebaseAuthException catch (e) {
+      _isLoading = false;
+      notifyListeners();
+      if (e.code == 'email-already-in-use') {
+        onFail('This email is already registered.');
+      } else {
+        onFail(e.message ?? 'Registration failed.');
+      }
+      return null;
+    } catch (e) {
+      _isLoading = false;
+      notifyListeners();
+      onFail(e.toString());
+      return null;
+    }
   }
 
 

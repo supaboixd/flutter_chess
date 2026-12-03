@@ -122,6 +122,7 @@ getPositionFen(){
     //reset game
         _game = bishop.Game(variant: bishop.Variant.standard());
     _state = game.squaresState(_player);
+    notifyListeners();
   }
 
 
@@ -292,6 +293,8 @@ Stockfish? stockfish,
     //pause both timers
     pauseWhitesTimer();
     pauseBlacksTimer();
+    //cancel the gameStreamSubscription
+    gameStreamSubscription?.cancel();
     if (context.mounted){
           gameOverDialog(context: context,
           stockfish: stockfish,
@@ -312,11 +315,18 @@ Stockfish? stockfish,
       required bool whiteWon,
        required Function onNewGame})
   {
-       //stop stockfish engine
-    if(stockfish!=null){
-      stockfish.stdin=UCIcommands.stop;
-    }
+      // stop stockfish engine safely
+  if (stockfish != null && stockfish.state.value == StockfishState.ready) {
+    stockfish.stdin = UCIcommands.stop;
+  }
 
+  // clean up matchmaking doc if multiplayer
+  if (!_vsComputer && _gameCreatorUid.isNotEmpty) {
+    firebaseFirestore
+        .collection(Constants.availableGames)
+        .doc(_gameCreatorUid)
+        .delete();
+  }
 
     String resultsToShow='';
     int whitesScoresToShow=0;
@@ -369,18 +379,28 @@ Stockfish? stockfish,
       textAlign: TextAlign.center,),
       content: Text(resultsToShow,textAlign: TextAlign.center,),
       actions: [
-        TextButton(onPressed: (){
-          Navigator.pop(context);
-          //navigate to home screen
-          Navigator.pushNamedAndRemoveUntil(
-            context,
-             Constants.homeScreen,
-             (Route)=>false);
-        }, 
-        child: const Text('cancel', style: TextStyle(color: Colors.red),),),
+        TextButton(
+          onPressed: () {
+            gameStreamSubscription?.cancel();
+            isPlayingStreamSubscription?.cancel();
+            setWaitingText();
+            Navigator.pop(context);
+            //navigate to home screen
+            Navigator.pushNamedAndRemoveUntil(
+              context,
+              Constants.homeScreen,
+              (Route) => false,
+            );
+          },
+          child: const Text(
+            'cancel',
+            style: TextStyle(color: Colors.red),
+          ),
+        ),
 
       TextButton(onPressed: (){
           Navigator.pop(context);
+          onNewGame();
           //reset the game
         }, 
         child: const Text('New Game',),),
@@ -401,97 +421,135 @@ Stockfish? stockfish,
 //Search for player
 Future searchPlayer({
   required UserModel userModel,
-  required Function()onSuccess,
-  required Function(String)onFail,
-})async{
-  try{
+  required Function() onSuccess,
+  required Function(String) onFail,
+}) async {
+  try {
+    // Reset stale board and match state from any previous game
+    isPlayingStreamSubscription?.cancel();
+    gameStreamSubscription?.cancel();
+    _game = bishop.Game(variant: bishop.Variant.standard());
+    _state = game.squaresState(Squares.white);
+    _gameId = '';
+    _gameCreatorUid = '';
+    _userId = '';
+    _isWhitesTurn = true;
+    blacksmove = '';
+    whitesMove = '';
+
     //get all available games
-    final availableGames=await firebaseFirestore.collection(Constants.availableGames).get();
+    final availableGames =
+        await firebaseFirestore.collection(Constants.availableGames).get();
 
     //check if there are any available games
-    if (availableGames.docs.isNotEmpty){
-      final List<DocumentSnapshot>gamesList=availableGames.docs.where((element)=>element[Constants.isPlaying]==false).toList();
+    if (availableGames.docs.isNotEmpty) {
+      final List<DocumentSnapshot> gamesList = availableGames.docs
+          .where((element) => element[Constants.isPlaying] == false)
+          .toList();
 
       //check if there are no games == where isPlaying == false
-      if(gamesList.isEmpty){
-        _waitingText=Constants.searchingPlayerText;
+      if (gamesList.isEmpty) {
+        _waitingText = Constants.searchingPlayerText;
         notifyListeners();
         //create a new game
-                createNewGameInFireStore(UserModel: UserModel, onSuccess: onSuccess, onFail: onFail,);
-      }else{
-         _waitingText=Constants.joiningGameText;
+        await createNewGameInFireStore(
+          userModel: userModel,
+          onSuccess: onSuccess,
+          onFail: onFail,
+        );
+      } else {
+        _waitingText = Constants.joiningGameText;
         notifyListeners();
         //join a game
-        joinGame(game: gamesList.first, userModel: userModel, onSuccess: onSuccess, onFail: onFail,);
+        await joinGame(
+          game: gamesList.first,
+          userModel: userModel,
+          onSuccess: onSuccess,
+          onFail: onFail,
+        );
       }
-
-    }else{
+    } else {
       //we do not have any games available - create a game
-       _waitingText=Constants.searchingPlayerText;
-        notifyListeners();
-      createNewGameInFireStore(UserModel: UserModel, onSuccess: onSuccess, onFail: onFail);
+      _waitingText = Constants.searchingPlayerText;
+      notifyListeners();
+      await createNewGameInFireStore(
+        userModel: userModel,
+        onSuccess: onSuccess,
+        onFail: onFail,
+      );
     }
-
-  }on FirebaseException catch(e){
-    _isLoading=false;
+  } catch (e) {
+    _isLoading = false;
+    setWaitingText();
     notifyListeners();
     onFail(e.toString());
   }
 }
 
-  //create a game
-  void createNewGameInFireStore({required UserModel, required Function onSuccess, required Function (String) onFail,})async{
-
-//create game id
-_gameId=const Uuid().v4();
-notifyListeners();
-try{
-  await firebaseFirestore.collection(Constants.availableGames).doc(UserModel.uid).set(
-    {
-      Constants.uid: '',
-      Constants.name: '',
-      Constants.photoUrl: '',
-      Constants.gameCreatorUid: UserModel.uid,
-      Constants.gameCreatorName: UserModel.name,
-      Constants.gameCreatorImage: UserModel.image,
-      Constants.isPlaying: false,
-      Constants.gameId: gameId,
-      Constants.dateCreated: DateTime.now().microsecondsSinceEpoch.toString(),
-      Constants.whitesTime: _savedWhitesTime.toString(),
-      Constants.blacksTime: _savedBlacksTime.toString(),
+//create a game
+  Future<void> createNewGameInFireStore({
+    required UserModel userModel,
+    required Function onSuccess,
+    required Function(String) onFail,
+  }) async {
+    //create game id
+    _gameId = const Uuid().v4();
+    notifyListeners();
+    try {
+      await firebaseFirestore
+          .collection(Constants.availableGames)
+          .doc(userModel.uid)
+          .set({
+        Constants.uid: '',
+        Constants.name: '',
+        Constants.photoUrl: '',
+        Constants.userRating: 1200,
+        Constants.gameCreatorUid: userModel.uid,
+        Constants.gameCreatorName: userModel.name,
+        Constants.gameCreatorImage: userModel.image,
+        Constants.gameCreatorRating: userModel.playerRating,
+        Constants.isPlaying: false,
+        Constants.gameId: gameId,
+        Constants.dateCreated: DateTime.now().microsecondsSinceEpoch.toString(),
+        Constants.whitesTime: _savedWhitesTime.toString(),
+        Constants.blacksTime: _savedBlacksTime.toString(),
+      });
+      onSuccess();
+    } catch (e) {
+      onFail(e.toString());
     }
-  );
-  onSuccess();
-}on FirebaseException catch(e){
-  onFail(e.toString());
-}
   }
 
   String _gameCreatorUid='';
   String _gameCreatorName='';
   String _gameCreatorPhoto='';
+  int _gameCreatorRating=1200;
   String _userId='';
   String _userName='';
   String _userPhoto='';
+  int _userRating=1200;
 
 
   String get gameCreatorUid=>_gameCreatorUid;
   String get gameCreatorName=>_gameCreatorName;
   String get gameCreatorPhoto=>_gameCreatorPhoto;
+  int get gameCreatorRating=>_gameCreatorRating;
   String get userId=>_userId;
   String get userName=>_userName;
   String get userPhoto=>_userPhoto;
+  int get userRating => _userRating;
 
 
 
   //join game
-  void joinGame({
-    required DocumentSnapshot<Object ?> game,
+ //join game
+  Future<void> joinGame({
+    required DocumentSnapshot<Object?> game,
     required UserModel userModel,
     required Function onSuccess,
-    required Function (String) onFail,
-  })async{
-    try{
+    required Function(String) onFail,
+  }) async {
+    try {
       //get our created game
       final myGame = await firebaseFirestore.collection(Constants.availableGames).doc(userModel.uid).get();
 
@@ -500,10 +558,11 @@ try{
   _gameCreatorUid=game[Constants.gameCreatorUid];
   _gameCreatorName=game[Constants.gameCreatorName];
    _gameCreatorPhoto=game[Constants.gameCreatorImage];
+   _gameCreatorRating=game[Constants.gameCreatorRating];
     _userId=userModel.uid;
     _userName=userModel.name;
     _userPhoto=userModel.image;
-
+     _userRating=userModel.playerRating;
     _gameId=game[Constants.gameId];
     notifyListeners();
 
@@ -513,22 +572,23 @@ try{
     }
 
     //initialize the gameModel
-    final gameModel=GameModel(
+    final gameModel = GameModel(
       gameId: gameId,
-     gameCreatorUid: _gameCreatorUid,
+      gameCreatorUid: _gameCreatorUid,
       userId: userId,
-       positonFen: getPositionFen(),
-       winnerId: '',
-        whitesTime: game[Constants.whitesTime], 
-        blacksTime: game[Constants.blacksTime],
-         whitsCurrentMove: '',
-          blacksCurrentMove: '',
-           boardState: state.board.flipped().toString(), 
-           playState: PlayState.ourTurn.name.toString(),
-            isWhitesTurn: true,
-             isGameOver: false, 
-             squareState: state.player,
-              moves: state.moves.toList(),);
+      positonFen: getPositionFen(),
+      winnerId: '',
+      whitesTime: game[Constants.whitesTime],
+      blacksTime: game[Constants.blacksTime],
+      whitsCurrentMove: '',
+      blacksCurrentMove: '',
+      boardState: state.board.flipped().toString(),
+      playState: PlayState.ourTurn.name.toString(),
+      isWhitesTurn: true,
+      isGameOver: false,
+      squareState: state.player,
+      moves: [],
+    );
 
 
               //create a game controller directory in firestore
@@ -540,9 +600,11 @@ try{
                 Constants.gameCreatorUid: gameCreatorUid,
                 Constants.gameCreatorName: gameCreatorName,
                 Constants.gameCreatorImage: gameCreatorPhoto,
+                Constants.gameCreatorRating: gameCreatorRating,
                 Constants.userId:userId,
                 Constants.userImage:userPhoto,
                 Constants.userName:userName,
+                Constants.userRating:userRating,
                 Constants.isPlaying:true,
                 Constants.dateCreated:DateTime.now().microsecondsSinceEpoch.toString(),
                 Constants.gameScore:'0-0',
@@ -552,8 +614,11 @@ try{
               //update game settings depending on the data of the game we are joining
               await setGameDataAndSettings(game: game, userModel: userModel);
 
-           onSuccess();
-    }on FirebaseException catch(e){
+         onSuccess();
+    } catch (e) {
+      _isLoading = false;
+      setWaitingText();
+      notifyListeners();
       onFail(e.toString());
     }
   }
@@ -599,7 +664,7 @@ try{
 
   })async{
     //get reference to the game we are joining
-    final opponentsGame = await firebaseFirestore.collection(Constants.availableGames).doc(game[Constants.gameCreatorUid]);
+    final opponentsGame = firebaseFirestore.collection(Constants.availableGames).doc(game[Constants.gameCreatorUid]);
 
     //time
     List <String>whitesTimeParts = game[Constants.whitesTime].split(':');
@@ -617,11 +682,168 @@ try{
       Constants.uid: userModel.uid,
       Constants.name:userModel.name,
       Constants.photoUrl:userModel.image,
+      Constants.userRating:userModel.playerRating,
     });
 
     //set the player state
     setPlayerColor(player: 1);
     notifyListeners();
+  }
+  bool _isWhitesTurn=true;
+  String blacksmove='';
+  String whitesMove='';
+  bool get isWhitesTurn=>_isWhitesTurn;
+
+  StreamSubscription? gameStreamSubscription;
+
+  //listen for game changes in firestore
+  Future<void> listenForGameChanges({
+    required BuildContext context,
+    required UserModel userModel,
+    required Function onNewGame,
+  }) async {
+
+    CollectionReference gameCollectionReference=firebaseFirestore.
+    collection(Constants.runningGames).
+    doc(gameId).
+    collection(Constants.game);
+
+   gameStreamSubscription= gameCollectionReference.snapshots().listen((event){
+if (event.docs.isNotEmpty) {
+      //get the game
+      final DocumentSnapshot game = event.docs.first;
+
+    // Check if opponent left the game
+      if (game[Constants.isGameOver] == true) {
+        _whitesTimer?.cancel();
+        _blacksTimer?.cancel();
+        gameStreamSubscription?.cancel();
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Opponent left the game. You win!'),
+            ),
+          );
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            Constants.homeScreen,
+            (route) => false,
+          );
+        }
+        return;
+      }
+      //check if we are white - this means we are the game creator
+      if(game[Constants.gameCreatorUid]==userModel.uid){
+        //check if is whites turn
+        if(game[Constants.isWhitesTurn]){
+          _isWhitesTurn=true;
+
+
+        //check if blackscurrentmove is not empty or equal to the old move - means black has played this move 
+        //this means its our turn to play
+        if(game[Constants.blacksCurrentMove]!=blacksmove){
+          //update the white UI
+
+          Move convertedMove=convertMoveStringToMove(moveString: game[Constants.blacksCurrentMove],);
+
+          bool result=makeSquaresMove(convertedMove);
+          if(result){
+            setSquaresState().whenComplete((){
+              pauseBlacksTimer();
+              startWhitesTimer(context: context, onNewGame: (){});
+              gameOverListener(context: context, onNewGame: onNewGame);
+            });
+          }
+        }
+        notifyListeners();
+
+
+        }
+
+      }
+      else{
+        //not the game creator
+        _isWhitesTurn=false;
+        //check if white played his move
+
+        if(game[Constants.whitsCurrentMove]!=whitesMove){
+          Move convertedMove=convertMoveStringToMove(moveString: game[Constants.whitsCurrentMove],);
+
+          bool result=makeSquaresMove(convertedMove);
+
+          if(result){
+            setSquaresState().whenComplete((){
+              pauseWhitesTimer();
+              startBlacksTimer(context: context, onNewGame: (){});
+
+              gameOverListener(context: context, onNewGame: onNewGame);
+
+                });
+              }
+          }
+        }
+    }
+   });
+
+  }
+
+  //convert move string to move format
+  Move convertMoveStringToMove({required String moveString}){
+    //split the move string into it's components
+    List<String> parts = moveString.split('-');
+    int from=int.parse(parts[0]);
+    int to=int.parse(parts[1].split('[')[0]);
+    //extract 'promo' and 'piece' if available
+    String?promo;
+    String?piece;
+    if(moveString.contains('[')){
+      String extras=moveString.split('[')[1].split(']')[0];
+      List<String>extraList=extras.split(',');
+      promo=extraList[0];
+      if(extraList.length>1){
+        piece=extraList[1];
+      }
+    }
+    //create and return a new move object
+    return Move(from: from,to: to,promo: promo,piece: piece,);
+  }
+
+  //play move and save to firestore
+  Future <void>playMoveAndSaveToFirestore({
+    required BuildContext context,
+    required Move move,
+    required bool isWhitesMove,
+  })async{
+    //check if its white's move
+    if(isWhitesMove){
+      await firebaseFirestore.collection(Constants.runningGames).doc(gameId).collection(Constants.game).doc(gameId).update({
+        Constants.positonFen:getPositionFen(),
+        Constants.whitsCurrentMove:move.toString(),
+        Constants.moves:FieldValue.arrayUnion([move.toString()]),
+        Constants.isWhitesTurn: false,
+        Constants.playState:PlayState.theirTurn.name.toString(),
+      });
+
+      //pause whites time and start blacks timer
+      pauseWhitesTimer();
+      Future.delayed(const Duration(milliseconds: 100)).whenComplete((){
+        startBlacksTimer(context: context, onNewGame: (){},);
+      });
+    }else{
+      await firebaseFirestore.collection(Constants.runningGames).doc(gameId).collection(Constants.game).doc(gameId).update({
+        Constants.positonFen:getPositionFen(),
+        Constants.blacksCurrentMove:move.toString(),
+        Constants.moves:FieldValue.arrayUnion([move.toString()]),
+        Constants.isWhitesTurn: true,
+        Constants.playState:PlayState.ourTurn.name.toString(),
+      });
+      //pause blacks time and start whites timer
+      pauseBlacksTimer();
+      Future.delayed(const Duration(milliseconds: 100)).whenComplete((){
+        startWhitesTimer(context: context, onNewGame: (){},);
+      });
+
+    }
   }
 
 }

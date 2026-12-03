@@ -29,12 +29,26 @@ class _GameStartUpScreenState extends State<GameStartUpScreen> {
       appBar: AppBar(
         backgroundColor: Colors.greenAccent,
         title: const Text('Setup Game', style: TextStyle(color: Colors.white),),
-        leading:  IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white,),
-          onPressed: (){
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () async {
+            final gameProvider = context.read<GameProvider>();
+            if (!gameProvider.vsComputer) {
+              gameProvider.isPlayingStreamSubscription?.cancel();
+              gameProvider.setIsLoading(value: false);
+              gameProvider.setWaitingText();
+              final userModel =
+                  context.read<AuthenticationProvider>().userModel;
+              if (userModel != null) {
+                await gameProvider.firebaseFirestore
+                    .collection(Constants.availableGames)
+                    .doc(userModel.uid)
+                    .delete();
+              }
+            }
+            if (!context.mounted) return;
             Navigator.pop(context);
           },
-
         ),
       ),
       body: Consumer<GameProvider>(
@@ -218,6 +232,7 @@ class _GameStartUpScreenState extends State<GameStartUpScreen> {
       if(gameProvider.vsComputer){
         gameProvider.setIsLoading(value: false);
             //3.navigate to game screen
+            gameProvider.setWaitingText();
     Navigator.pushNamed(context, Constants.gameScreen);
       }
       else{
@@ -250,6 +265,7 @@ class _GameStartUpScreenState extends State<GameStartUpScreen> {
     ).whenComplete((){
       if(gameProvider.vsComputer){
         gameProvider.setIsLoading(value: false);
+        gameProvider.setWaitingText();
         Navigator.pushNamed(context, Constants.gameScreen);
       }else{
         //search for players
@@ -258,11 +274,13 @@ class _GameStartUpScreenState extends State<GameStartUpScreen> {
           //stay on this screen and wait
           gameProvider.checkIfOpponentJoined(userModel: userModel, onSuccess: (){
             gameProvider.setIsLoading(value: false);
+            gameProvider.setWaitingText();
             Navigator.pushNamed(context, Constants.gameScreen,);
           },);
         }else{
           gameProvider.setIsLoading(value: false);
           //navigate to gameScreen
+          gameProvider.setWaitingText();
           Navigator.pushNamed(context, Constants.gameScreen);
         }
         }, onFail: (error){
