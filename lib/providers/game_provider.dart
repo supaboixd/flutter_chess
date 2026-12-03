@@ -1,13 +1,18 @@
 import 'dart:async';
 
 import 'package:bishop/bishop.dart' as bishop;
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_chess/constants.dart';
 import 'package:flutter_chess/helper/uci_commands.dart';
+import 'package:flutter_chess/models/game_model.dart';
+import 'package:flutter_chess/models/user_model.dart';
 import 'package:square_bishop/square_bishop.dart';
 import 'package:squares/squares.dart';
 import 'package:stockfish/stockfish.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 class GameProvider extends ChangeNotifier{
   late bishop.Game _game=bishop.Game(variant: bishop.Variant.standard());
@@ -28,6 +33,10 @@ class GameProvider extends ChangeNotifier{
 
   PlayerColor _playerColor = PlayerColor.white;
   GameDifficulty _gameDifficulty = GameDifficulty.easy;
+
+  String _gameId='';
+
+  String get gameId=>_gameId;
 
   Duration _whitesTime = Duration.zero;
   Duration _blacksTime = Duration.zero;
@@ -68,6 +77,13 @@ class GameProvider extends ChangeNotifier{
 //get method
   bool get vsComputer => _vsComputer;
   bool get isLoading => _isLoading;
+
+
+  final FirebaseFirestore firebaseFirestore = FirebaseFirestore.instance;
+  final SupabaseClient supabase = Supabase.instance.client;
+
+
+
 
   //set play whitestimer
   Future<void>setPlayWhitesTimer({required bool value})async{
@@ -372,6 +388,240 @@ Stockfish? stockfish,
       ],
      ),);
 
+  }
+
+
+  String _waitingText='';
+  String get waitingText=>_waitingText;
+  setWaitingText(){
+    _waitingText='';
+    notifyListeners();
+  }
+
+//Search for player
+Future searchPlayer({
+  required UserModel userModel,
+  required Function()onSuccess,
+  required Function(String)onFail,
+})async{
+  try{
+    //get all available games
+    final availableGames=await firebaseFirestore.collection(Constants.availableGames).get();
+
+    //check if there are any available games
+    if (availableGames.docs.isNotEmpty){
+      final List<DocumentSnapshot>gamesList=availableGames.docs.where((element)=>element[Constants.isPlaying]==false).toList();
+
+      //check if there are no games == where isPlaying == false
+      if(gamesList.isEmpty){
+        _waitingText=Constants.searchingPlayerText;
+        notifyListeners();
+        //create a new game
+                createNewGameInFireStore(UserModel: UserModel, onSuccess: onSuccess, onFail: onFail,);
+      }else{
+         _waitingText=Constants.joiningGameText;
+        notifyListeners();
+        //join a game
+        joinGame(game: gamesList.first, userModel: userModel, onSuccess: onSuccess, onFail: onFail,);
+      }
+
+    }else{
+      //we do not have any games available - create a game
+       _waitingText=Constants.searchingPlayerText;
+        notifyListeners();
+      createNewGameInFireStore(UserModel: UserModel, onSuccess: onSuccess, onFail: onFail);
+    }
+
+  }on FirebaseException catch(e){
+    _isLoading=false;
+    notifyListeners();
+    onFail(e.toString());
+  }
+}
+
+  //create a game
+  void createNewGameInFireStore({required UserModel, required Function onSuccess, required Function (String) onFail,})async{
+
+//create game id
+_gameId=const Uuid().v4();
+notifyListeners();
+try{
+  await firebaseFirestore.collection(Constants.availableGames).doc(UserModel.uid).set(
+    {
+      Constants.uid: '',
+      Constants.name: '',
+      Constants.photoUrl: '',
+      Constants.gameCreatorUid: UserModel.uid,
+      Constants.gameCreatorName: UserModel.name,
+      Constants.gameCreatorImage: UserModel.image,
+      Constants.isPlaying: false,
+      Constants.gameId: gameId,
+      Constants.dateCreated: DateTime.now().microsecondsSinceEpoch.toString(),
+      Constants.whitesTime: _savedWhitesTime.toString(),
+      Constants.blacksTime: _savedBlacksTime.toString(),
+    }
+  );
+  onSuccess();
+}on FirebaseException catch(e){
+  onFail(e.toString());
+}
+  }
+
+  String _gameCreatorUid='';
+  String _gameCreatorName='';
+  String _gameCreatorPhoto='';
+  String _userId='';
+  String _userName='';
+  String _userPhoto='';
+
+
+  String get gameCreatorUid=>_gameCreatorUid;
+  String get gameCreatorName=>_gameCreatorName;
+  String get gameCreatorPhoto=>_gameCreatorPhoto;
+  String get userId=>_userId;
+  String get userName=>_userName;
+  String get userPhoto=>_userPhoto;
+
+
+
+  //join game
+  void joinGame({
+    required DocumentSnapshot<Object ?> game,
+    required UserModel userModel,
+    required Function onSuccess,
+    required Function (String) onFail,
+  })async{
+    try{
+      //get our created game
+      final myGame = await firebaseFirestore.collection(Constants.availableGames).doc(userModel.uid).get();
+
+
+    //get data from the game we are joining
+  _gameCreatorUid=game[Constants.gameCreatorUid];
+  _gameCreatorName=game[Constants.gameCreatorName];
+   _gameCreatorPhoto=game[Constants.gameCreatorImage];
+    _userId=userModel.uid;
+    _userName=userModel.name;
+    _userPhoto=userModel.image;
+
+    _gameId=game[Constants.gameId];
+    notifyListeners();
+
+    if(myGame.exists){
+      //delete our created game since we are joining another game
+      await myGame.reference.delete();
+    }
+
+    //initialize the gameModel
+    final gameModel=GameModel(
+      gameId: gameId,
+     gameCreatorUid: _gameCreatorUid,
+      userId: userId,
+       positonFen: getPositionFen(),
+       winnerId: '',
+        whitesTime: game[Constants.whitesTime], 
+        blacksTime: game[Constants.blacksTime],
+         whitsCurrentMove: '',
+          blacksCurrentMove: '',
+           boardState: state.board.flipped().toString(), 
+           playState: PlayState.ourTurn.name.toString(),
+            isWhitesTurn: true,
+             isGameOver: false, 
+             squareState: state.player,
+              moves: state.moves.toList(),);
+
+
+              //create a game controller directory in firestore
+              await firebaseFirestore.collection(Constants.runningGames).doc(gameId).collection(Constants.game).doc(gameId).set(gameModel.toMap());
+
+
+              //create a new game directory in firestore
+              await firebaseFirestore.collection(Constants.runningGames).doc(gameId).set({
+                Constants.gameCreatorUid: gameCreatorUid,
+                Constants.gameCreatorName: gameCreatorName,
+                Constants.gameCreatorImage: gameCreatorPhoto,
+                Constants.userId:userId,
+                Constants.userImage:userPhoto,
+                Constants.userName:userName,
+                Constants.isPlaying:true,
+                Constants.dateCreated:DateTime.now().microsecondsSinceEpoch.toString(),
+                Constants.gameScore:'0-0',
+
+              });
+
+              //update game settings depending on the data of the game we are joining
+              await setGameDataAndSettings(game: game, userModel: userModel);
+
+           onSuccess();
+    }on FirebaseException catch(e){
+      onFail(e.toString());
+    }
+  }
+
+  StreamSubscription? isPlayingStreamSubscription;
+
+  //check if the other player has joined
+  void checkIfOpponentJoined({
+    required UserModel userModel,
+    required Function() onSuccess,
+  })async{
+    // stream firestore if the player has joined
+   isPlayingStreamSubscription = firebaseFirestore.collection(Constants.availableGames).doc(userModel.uid).snapshots().listen((event)async{
+      //check if the game exists
+      if(event.exists){
+
+        final DocumentSnapshot game=event;
+
+        //check if isPlaying == true
+        if(game[Constants.isPlaying]){
+          isPlayingStreamSubscription!.cancel();
+          await Future.delayed(const Duration(milliseconds: 100));
+              //get data from the game we are joining
+  _gameCreatorUid=game[Constants.gameCreatorUid];
+  _gameCreatorName=game[Constants.gameCreatorName];
+   _gameCreatorPhoto=game[Constants.gameCreatorImage];
+    _userId=game[Constants.uid];
+    _userName=game[Constants.name];
+    _userPhoto=game[Constants.photoUrl];
+
+    setPlayerColor(player: 0);
+    notifyListeners();
+    onSuccess();
+        }
+      }
+    });
+  }
+
+  //set game data and settings
+  Future<void> setGameDataAndSettings({
+    required DocumentSnapshot<Object?>game,
+    required UserModel userModel,
+
+  })async{
+    //get reference to the game we are joining
+    final opponentsGame = await firebaseFirestore.collection(Constants.availableGames).doc(game[Constants.gameCreatorUid]);
+
+    //time
+    List <String>whitesTimeParts = game[Constants.whitesTime].split(':');
+    List <String>blacksTimeParts = game[Constants.blacksTime].split(':');
+
+    int whitesGameTime= int.parse(whitesTimeParts[0])*60+int.parse(whitesTimeParts[1]);
+    int blacksGameTime =  int.parse(blacksTimeParts[0])*60+int.parse(blacksTimeParts[1]);
+
+    //set game time
+    await setGameTime(newSavedWhitesTime: whitesGameTime.toString(), newSavedBlacksTime: blacksGameTime.toString());
+
+    //update the created game in firestore
+    await opponentsGame.update({
+      Constants.isPlaying:true,
+      Constants.uid: userModel.uid,
+      Constants.name:userModel.name,
+      Constants.photoUrl:userModel.image,
+    });
+
+    //set the player state
+    setPlayerColor(player: 1);
+    notifyListeners();
   }
 
 }

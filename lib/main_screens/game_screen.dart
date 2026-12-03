@@ -44,7 +44,9 @@ class _GameScreenState extends State<GameScreen> {
     //wait for widget to rebuild
     WidgetsBinding.instance.addPostFrameCallback((_)async{
       final gameProvider=context.read<GameProvider>();
-       if (gameProvider.state.state == PlayState.theirTurn && !gameProvider.aiThinking) {
+
+      if(gameProvider.vsComputer){
+               if (gameProvider.state.state == PlayState.theirTurn && !gameProvider.aiThinking) {
       gameProvider.setAiThinking(true);
       //wait until stockfish is ready
     await waitUntilReady();
@@ -85,6 +87,11 @@ class _GameScreenState extends State<GameScreen> {
       }
     });
     }
+
+      }else{
+        //listen for game changes in firestore
+      }
+
 
     });
   }

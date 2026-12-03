@@ -7,7 +7,6 @@ import 'package:flutter_chess/constants.dart';
 import 'package:flutter_chess/firebase_options.dart';
 import 'package:flutter_chess/main_screens/about_screen.dart';
 import 'package:flutter_chess/main_screens/game_screen.dart';
-import 'package:flutter_chess/main_screens/game_start_up_screen.dart';
 import 'package:flutter_chess/main_screens/game_time_screen.dart';
 import 'package:flutter_chess/main_screens/home_screen.dart';
 import 'package:flutter_chess/main_screens/settings_screen.dart';

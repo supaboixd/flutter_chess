@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_chess/constants.dart';
+import 'package:flutter_chess/providers/authentication_provider.dart';
 import 'package:flutter_chess/providers/game_provider.dart';
 import 'package:flutter_chess/widgets/widgets.dart';
 import 'package:provider/provider.dart';
@@ -174,6 +175,8 @@ class _GameStartUpScreenState extends State<GameStartUpScreen> {
         
             const SizedBox(height: 20,
             ),
+
+            gameProvider.isLoading? const CircularProgressIndicator():
         
             ElevatedButton(onPressed: (){
               //navigate to game screen
@@ -181,6 +184,10 @@ class _GameStartUpScreenState extends State<GameStartUpScreen> {
             }, child: Text('play'),
             
             ),
+            const SizedBox(height: 20,
+            ),
+
+            gameProvider.vsComputer ? const SizedBox.shrink(): Text(gameProvider.waitingText),
         
             ],
           ),
@@ -192,7 +199,8 @@ class _GameStartUpScreenState extends State<GameStartUpScreen> {
   }
 
   void playGame({required GameProvider gameProvider,}) async {
-    //check if is customtime
+    final userModel=context.read<AuthenticationProvider>().userModel;
+    //check if is custom time
     if(widget.isCustomTime){
       //check old timer is greater than 0
       if(whiteTimeInMinutes<=0 || blackTimeInMinutes<=0){
@@ -244,8 +252,23 @@ class _GameStartUpScreenState extends State<GameStartUpScreen> {
         gameProvider.setIsLoading(value: false);
         Navigator.pushNamed(context, Constants.gameScreen);
       }else{
-
         //search for players
+        gameProvider.searchPlayer(userModel: userModel!, onSuccess: (){
+        if(gameProvider.waitingText==Constants.searchingPlayerText){
+          //stay on this screen and wait
+          gameProvider.checkIfOpponentJoined(userModel: userModel, onSuccess: (){
+            gameProvider.setIsLoading(value: false);
+            Navigator.pushNamed(context, Constants.gameScreen,);
+          },);
+        }else{
+          gameProvider.setIsLoading(value: false);
+          //navigate to gameScreen
+          Navigator.pushNamed(context, Constants.gameScreen);
+        }
+        }, onFail: (error){
+          gameProvider.setIsLoading(value: false);
+          showSnackBar(context: context, content: error);
+        });
       }
     });
 
